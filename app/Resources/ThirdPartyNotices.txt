@@ -1,0 +1,111 @@
+Tracewell — third-party notices
+
+Tracewell downloads the models and tools below from their publishers when you set it up.
+They run on your Mac under their own licences, which are listed here.
+
+MODELS
+  Unlimited-SVG, by Baidu — MIT License
+    https://huggingface.co/baidu/Unlimited-SVG
+  Unlimited-SVG MLX 8-bit conversion, by Xylolabs — MIT License
+    https://huggingface.co/Xylolabs/Unlimited-SVG-MLX-8bit
+  FLUX.2 [klein] 4B, by Black Forest Labs — Apache License 2.0
+    https://huggingface.co/black-forest-labs/FLUX.2-klein-4B
+  FLUX.2 [klein] 4B mflux 4-bit conversion, by the mflux community — Apache License 2.0
+    https://huggingface.co/mflux-community/flux2-klein-4b-mflux-q4
+
+TOOLS
+  uv, by Astral — MIT License or Apache License 2.0
+    https://github.com/astral-sh/uv
+  Python, by the Python Software Foundation — PSF License Agreement
+    https://www.python.org/psf/license/
+
+PYTHON PACKAGES
+  annotated-doc 0.0.7 — MIT
+  annotated-types 0.8.0 — MIT
+  anyio 4.16.0 — MIT
+  certifi 2026.11.20 — MPL-2.0
+  cffi 2.1.1 — MIT-0
+  charset-normalizer 3.5.3 — MIT
+  click 8.5.1 — BSD-3-Clause
+  contourpy 1.4.0 — BSD-3-Clause
+  cryptography 51.0.1 — Apache-2.0 OR BSD-3-Clause
+  cycler 0.12.1 — BSD License
+  datasets 5.2.0 — Apache 2.0
+  dill 0.4.1 — BSD-3-Clause
+  fastapi 0.168.1 — MIT
+  filelock 4.6.1 — MIT
+  fonttools 4.69.1 — MIT
+  fsspec 2026.9.0 — BSD-3-Clause
+  h11 0.16.0 — MIT
+  hf-xet 1.8.2 — Apache-2.0
+  hf_transfer 0.1.9 — Apache-2.0
+  httpcore 1.0.9 — BSD-3-Clause
+  httpcore2 2.18.1 — BSD-3-Clause
+  httpx 0.29.0 — BSD-3-Clause
+  httpx2 2.18.1 — BSD-3-Clause
+  huggingface_hub 1.33.0 — Apache-2.0
+  idna 3.22 — BSD-3-Clause
+  Jinja2 3.1.6 — BSD License
+  kernels 0.19.3 — Apache-2.0
+  kiwisolver 1.5.1 — BSD License
+  llguidance 1.10.1 — MIT
+  markdown-it-py 4.3.0 — MIT License
+  MarkupSafe 3.0.4 — BSD-3-Clause
+  matplotlib 3.11.2 — Python Software Foundation License
+  mdurl 0.1.2 — MIT License
+  mflux 0.24.0 — MIT
+  miniaudio 1.73 — MIT
+  mlx 0.32.5 — MIT
+  mlx-audio 0.6.12 — MIT
+  mlx-metal 0.32.5 — MIT
+  mlx-vlm 0.8.1 — MIT
+  mpmath 1.3.0 — BSD
+  multiprocess 0.70.19 — BSD-3-Clause
+  networkx 3.7 — BSD-3-Clause
+  numpy 2.5.5 — BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
+  opencv-python 5.1.0.95 — Apache 2.0
+  opentelemetry-api 1.46.1 — Apache-2.0
+  packaging 26.4 — Apache-2.0 OR BSD-2-Clause
+  pandas 3.1.2 — BSD-3-Clause
+  piexif 1.1.3 — MIT
+  pillow 13.0.0 — MIT-CMU
+  platformdirs 4.15.1 — MIT
+  protobuf 7.37.0 — BSD-3-Clause
+  pyarrow 26.0.1 — Apache-2.0
+  pycparser 3.12 — BSD-3-Clause
+  pydantic 2.14.4 — MIT
+  pydantic_core 2.50.5 — MIT
+  Pygments 2.21.0 — BSD-2-Clause
+  pyparsing 3.3.4 — MIT
+  python-dateutil 4.0.0 — BSD-3-Clause
+  python-multipart 0.0.34 — Apache-2.0
+  PyYAML 6.0.5 — MIT
+  regex 2026.12.10 — Apache-2.0 AND CNRI-Python
+  requests 2.34.2 — Apache-2.0
+  rich 15.0.0 — MIT
+  safetensors 0.8.0 — Apache Software License
+  scipy 1.18.1 — BSD License
+  sentencepiece 0.2.3 — Apache-2.0
+  setuptools 84.2.1 — MIT
+  shellingham 1.5.4 — ISC License
+  sounddevice 0.5.6 — MIT
+  starlette 1.10.0 — BSD-3-Clause
+  sympy 1.14.0 — BSD
+  tokenizers 0.23.3 — Apache Software License
+  toml 0.10.2 — MIT
+  tomlkit 0.15.3 — MIT
+  torch 2.15.0 — Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib
+  tqdm 4.70.2 — MPL-2.0 AND MIT
+  transformers 5.24.1 — Apache 2.0 License
+  truststore 0.10.5 — MIT
+  typer 0.29.3 — MIT
+  typing-inspection 0.4.5 — MIT
+  typing_extensions 4.16.0 — PSF-2.0
+  tzdata 2026.6 — Apache-2.0
+  urllib3 2.8.1 — MIT
+  uvicorn 0.58.0 — BSD-3-Clause
+  websockets 17.4 — BSD-3-Clause
+  xxhash 4.1.0 — BSD-2-Clause
+
+Full licence texts are included with each package inside Tracewell's runtime folder
+(~/Library/Application Support/Tracewell/Runtime), and at each project's address above.

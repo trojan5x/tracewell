@@ -1,0 +1,17 @@
+Tracewell
+Copyright 2026 The Tracewell Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Tracewell does not bundle any model weights or Python packages. On first launch it
+downloads them from their publishers, and they run under their own licences:
+
+  Unlimited-SVG, by Baidu                              MIT License
+  Unlimited-SVG MLX 8-bit conversion, by Xylolabs      MIT License
+  FLUX.2 [klein] 4B, by Black Forest Labs              Apache License 2.0
+  FLUX.2 [klein] 4B mflux 4-bit, by mflux-community    Apache License 2.0
+  uv, by Astral                                        MIT or Apache License 2.0
+  Python, by the Python Software Foundation            PSF License Agreement
+
+The full list, including every Python package and its licence, is in
+app/Resources/ThirdPartyNotices.txt, which also ships inside the app.

@@ -1,0 +1,851 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --settle: cubic-bezier(0.16, 1, 0.3, 1); --exit: cubic-bezier(0.4, 0, 1, 1); --glide: cubic-bezier(0.65, 0, 0.35, 1); --ink: cubic-bezier(0.45, 0.05, 0.25, 1); }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; -webkit-user-select: none; cursor: default;
+               font: 500 11px -apple-system, system-ui; color: #F2F2F2; }
+  #plate { position: absolute; inset: 0; border-radius: 16px; overflow: hidden; background: #0B0B0C; }
+  #plate.light { background: transparent; }
+  .layer { position: absolute; inset: 0; }
+  .off { display: none !important; }
+  /* Engraving ⇄ full colour crossfade: painting ends → the engraving fades out as the colour comes in. */
+  #glWrap, #img { transition: opacity .6s var(--settle); }
+  #glWrap.hide, #img.hide { opacity: 0; pointer-events: none; }
+  /* While the SVG draws, the painted image waits in the corner for reference; hover enlarges it. */
+  #thumb { position: absolute; left: 14px; bottom: 14px; width: 22%; border-radius: 10px; overflow: hidden; background: #fff;
+           box-shadow: 0 0 0 1px rgba(255,255,255,.22), 0 10px 30px rgba(0,0,0,.5); cursor: zoom-in;
+           transform-origin: bottom left; opacity: 0; transform: scale(.86); pointer-events: none;
+           transition: opacity .26s var(--settle), transform .36s cubic-bezier(.34,1.3,.64,1), width .36s cubic-bezier(.34,1.3,.64,1); }
+  #thumb.on { opacity: 1; transform: none; pointer-events: auto; }
+  #thumb.on:hover { width: 46%; }
+  #thumb img { width: 100%; display: block; }
+  #thumb span { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 999px; background: rgba(20,20,22,.62);
+                backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 10px; font-weight: 600; }
+  #gl { width: 100%; height: 100%; display: block; transition: filter .48s var(--settle), opacity .22s var(--settle); }
+  #img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #svg > svg, #keys > svg, #cut > svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .checker { background-color: #1A1A1C; background-image:
+      linear-gradient(45deg, #232326 25%, transparent 25%), linear-gradient(-45deg, #232326 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #232326 75%), linear-gradient(-45deg, transparent 75%, #232326 75%);
+    background-size: 22px 22px; background-position: 0 0, 0 11px, 11px -11px, -11px 0; }
+  #checker { opacity: 0; transition: opacity .22s var(--settle); }
+  #checker.on { opacity: 1; }
+  /* 8.4: fills fade + scale from their own centre; outlines are traced by the pen */
+  .tw-fill { transform-box: fill-box; transform-origin: center; animation: twFill .12s var(--settle) both; }
+  .tw-line { animation: twLine .26s var(--ink) both; }
+  @keyframes twFill { from { opacity: 0; transform: scale(.98) } to { opacity: 1; transform: none } }
+  @keyframes twLine { to { stroke-dashoffset: 0 } }
+  #keys { opacity: 0; transition: opacity .3s var(--settle); pointer-events: none; }
+  /* Parts the gap check thinks are missing: shown while the Fix row is hovered or a fix runs. */
+  #gaps { opacity: 0; transition: opacity .24s var(--settle); pointer-events: none; }
+  #gaps.on { opacity: 1; }
+  #gaps > svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  #gaps rect { fill: rgba(255,255,255,.10); stroke: #fff; stroke-width: 1.5px; stroke-dasharray: 5 4;
+               vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 1.5px rgba(0,0,0,.9));
+               animation: gapMarch 1.2s linear infinite; }
+  @keyframes gapMarch { to { stroke-dashoffset: -18; } }
+  @media (prefers-reduced-motion: reduce) { #gaps rect { animation: none; } }
+  #keys.on { opacity: .55; }
+  #cut .gone { animation: twCut .4s var(--exit) both; }
+  @keyframes twCut { 0% { opacity: .9 } 40% { opacity: .3 } 100% { opacity: 0 } }
+  /* scan band (8.7): top to bottom in 1.6 s, 200 ms pause */
+  #scan { pointer-events: none; overflow: hidden; }
+  #scan i { position: absolute; left: 0; right: 0; height: 46%; top: -46%;
+            background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,.07) 80%, rgba(255,255,255,.9) 99.4%, rgba(255,255,255,0) 100%);
+            animation: twScan 1.8s linear infinite; }
+  @keyframes twScan { 0% { top: -46% } 88.8% { top: 100% } 100% { top: 100% } }
+  #trail { pointer-events: none; width: 100%; height: 100%; }
+  #pen { position: absolute; left: 0; top: 0; pointer-events: none; transition: opacity .14s var(--exit); }
+  #pen i { position: absolute; width: 10px; height: 10px; margin: -6px 0 0 -6px; border-radius: 50%; border: 1.5px solid #111; background: var(--dot, #fff); box-shadow: 0 0 0 2px rgba(255,255,255,.6); transition: background .16s var(--settle); }
+  #pen b { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 1.5px solid var(--dot, #fff); opacity: 0; }
+  #pen span { transition: opacity .14s var(--settle); }
+  #pen span { position: absolute; left: 14px; top: -22px; white-space: nowrap; background: #0E0E0F; color: #F2F2F2; padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 600; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+  .chip { position: absolute; bottom: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(20,20,22,.62); color: #F2F2F2;
+          font-size: 10.5px; font-weight: 600; white-space: nowrap; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: opacity .22s var(--settle); }
+  #chipL { left: 12px; } #chipR { right: 12px; } #chipC { left: 50%; transform: translateX(-50%); bottom: 18px; display: flex; gap: 7px; align-items: center; }
+  .chip:empty { opacity: 0; }
+  #marker { position: absolute; pointer-events: none; transition: opacity .22s var(--settle); }
+  #marker i { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; border-radius: 50%; background: #111; border: 1.5px solid #fff; }
+  #marker span { position: absolute; left: 12px; top: -10px; white-space: nowrap; padding: 4px 9px; border-radius: 999px; background: rgba(60,60,64,.85); color: #F2F2F2; font-size: 10.5px; font-weight: 600; }
+  #split { position: absolute; top: 0; bottom: 0; width: 0; }
+  #split::before { content: ""; position: absolute; top: 0; bottom: 0; left: -0.5px; width: 1px; background: rgba(255,255,255,.95); box-shadow: 0 0 6px rgba(0,0,0,.35); }
+  #knob { position: absolute; top: 50%; left: -15px; width: 30px; height: 30px; margin-top: -15px; border-radius: 50%;
+          background: rgba(40,40,44,.82); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; cursor: ew-resize;
+          transform: scale(0); transition: transform .26s cubic-bezier(.34,1.56,.64,1); }
+  #knob.on { transform: scale(1); }
+  #knob svg { width: 12px; height: 12px; }
+  body.compare #plate { cursor: ew-resize; }
+  #loupeWrap { position: absolute; right: 12px; top: 24px; width: 128px; transform: scale(.6); opacity: 0; transition: transform .26s cubic-bezier(.34,1.56,.64,1), opacity .14s; pointer-events: none; }
+  #loupeWrap.on { transform: none; opacity: 1; }
+  #loupe { width: 128px; height: 128px; border-radius: 50%; border: 2px solid #F2F2F2; box-shadow: 0 6px 24px rgba(0,0,0,.5); display: block; background: #fff; }
+  #loupeWrap span { display: block; margin: 7px auto 0; width: max-content; padding: 3px 9px; border-radius: 999px; background: rgba(20,20,22,.7); font-size: 10.5px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="plate">
+  <div id="checker" class="layer checker"></div>
+  <div id="glWrap" class="layer"><canvas id="gl"></canvas></div>
+  <div id="img" class="layer hide"></div>
+  <div id="svg" class="layer"></div>
+  <div id="cut" class="layer"></div>
+  <div id="keys" class="layer"></div>
+  <div id="gaps" class="layer"></div>
+  <div id="scan" class="layer off"><i></i></div>
+  <div id="thumb"><img alt=""><span>Painted</span></div>
+  <canvas id="trail" class="layer" aria-hidden="true"></canvas>
+  <div id="pen" style="opacity:0"><b></b><i></i><span></span></div>
+<svg id="clips" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>
+  <div id="marker" style="opacity:0"><i></i><span></span></div>
+  <div id="split" class="off"><div id="knob"><svg viewBox="0 0 12 12" fill="none" stroke="#F2F2F2" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 3 1.5 6l3 3M7.5 3l3 3-3 3"/></svg></div></div>
+  <div id="loupeWrap"><canvas id="loupe" width="256" height="256"></canvas><span id="loupeLabel">Pixels at 4×</span></div>
+  <div id="chipL" class="chip"></div><div id="chipR" class="chip"></div><div id="chipC" class="chip"></div>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const plate = $("plate"), svgLayer = $("svg"), keysLayer = $("keys"), cutLayer = $("cut"), imgLayer = $("img");
+const SHAPES = "path,rect,circle,ellipse,polygon,polyline,line,text";
+const post = m => window.webkit?.messageHandlers?.tw?.postMessage(m);
+const S = { view: "empty", image: "", noise: false, blur: 0, sp: 6, svg: "", animate: false, cut: "", split: 0.5,
+            chipL: "", chipR: "", chipC: "", marker: "", png: null, keys: false };
+let lastCount = 0, imageEl = null, bgIndex = -1, dragging = false, loupePoint = [0.72, 0.28];
+
+// ---------- WebGL: engrave-sat.glsl (plate) and px-loupe.glsl (magnifier), unchanged ----------
+const ENGRAVE = `precision highp float;
+uniform vec2 u_res;
+uniform sampler2D u_tex;
+uniform float u_time;
+uniform float u_sat;
+uniform float u_sp;
+vec4 S4(vec2 p){return texture2D(u_tex,clamp(p/u_res,0.001,0.999));}
+float lines(vec2 fc,float sp,float t,float l){
+  mat2 R=mat2(0.866,-0.5,0.5,0.866);vec2 p=R*fc;
+  p.y+=sin(p.x*0.045+t*0.8)*sp*0.35+sin(p.x*0.011-t*0.3)*sp*0.8;
+  float d=abs(fract(p.y/sp)-0.5)*2.0;float th=clamp(l*1.05,0.05,0.95);
+  return 1.0-smoothstep(th-0.12,th+0.04,d);}
+void main(){vec2 fc=gl_FragCoord.xy;float t=u_time;
+  vec4 s=S4(fc);float a=s.a;vec3 col=a>0.001?s.rgb/a:vec3(0.0);
+  float l=dot(col,vec3(0.299,0.587,0.114));
+  vec2 o=vec2(0.5,0.6)*u_res;float d=length(fc-o)/u_res.y;float w=smoothstep(0.25,0.85,0.5+0.5*sin(d*7.0-t*1.3));
+  float m=mix(lines(fc,u_sp,t,l),lines(fc,u_sp*0.45,t,l),w);
+  vec3 ink=mix(vec3(l),col,u_sat)*1.3;
+  vec3 o2=ink*m+vec3(0.015);
+  gl_FragColor=vec4(o2*a,a);}`;
+const LOUPE = `precision mediump float;
+uniform vec2 u_res;
+uniform sampler2D u_tex;
+uniform float u_px;
+vec4 S(vec2 p){return texture2D(u_tex,clamp(p/u_res,0.0,1.0));}
+void main(){
+  vec2 fc=gl_FragCoord.xy;
+  vec2 id=floor(fc/u_px);vec2 f=fract(fc/u_px);
+  vec4 c=S((id+0.5)*u_px);
+  float g=step(1.0-1.0/u_px,max(f.x,f.y));
+  vec3 col=c.rgb*(1.0-g*0.22);
+  gl_FragColor=vec4(col*c.a,c.a);
+}`;
+
+function glProgram(canvas, frag) {
+  const gl = canvas.getContext("webgl", { premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: false });
+  const vs = gl.createShader(gl.VERTEX_SHADER);
+  gl.shaderSource(vs, "attribute vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}"); gl.compileShader(vs);
+  const fs = gl.createShader(gl.FRAGMENT_SHADER);
+  gl.shaderSource(fs, frag); gl.compileShader(fs);
+  if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(fs));
+  const prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog); gl.useProgram(prog);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  const u = n => gl.getUniformLocation(prog, n);
+  return { gl, tex, u, upload(src) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); } };
+}
+
+const glc = $("gl"), E = glProgram(glc, ENGRAVE);
+const lc = $("loupe"), L = glProgram(lc, LOUPE);
+L.gl.texParameteri(L.gl.TEXTURE_2D, L.gl.TEXTURE_MIN_FILTER, L.gl.NEAREST); L.gl.texParameteri(L.gl.TEXTURE_2D, L.gl.TEXTURE_MAG_FILTER, L.gl.NEAREST);
+let hasTex = false, t0 = performance.now(), frame = 0, frozenT = 0;
+
+function noiseCanvas() {   // placeholder while words are painted and no image exists yet
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const x = c.getContext("2d"); x.fillStyle = "#151515"; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 26; i++) {
+    const r = 30 + Math.random() * 70, cx = 40 + Math.random() * 176, cy = 40 + Math.random() * 176, v = 60 + Math.random() * 150;
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, `rgba(${v},${v},${v},.55)`); g.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  }
+  return c;
+}
+
+function sizeGL() {
+  const dpr = window.devicePixelRatio || 2, r = plate.getBoundingClientRect();
+  const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+  if (glc.width !== w || glc.height !== h) { glc.width = w; glc.height = h; }
+}
+
+function drawGL() {
+  if (!hasTex) return;
+  sizeGL();
+  const { gl, u } = E, dpr = window.devicePixelRatio || 2;
+  gl.viewport(0, 0, glc.width, glc.height);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(u("u_res"), glc.width, glc.height);
+  if (live()) frozenT = (performance.now() - t0) / 1000;
+  gl.uniform1f(u("u_time"), frozenT);   // stopping holds the last frame instead of jumping back to t = 0
+  gl.uniform1f(u("u_sat"), 0.25);
+  gl.uniform1f(u("u_sp"), S.sp * dpr);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+// The engraving runs at full rate only while it's changing (painting, reading); static otherwise.
+// The engraving moves only while the image is being painted; after that it fades out to full colour.
+const live = () => S.view === "paint" && document.visibilityState === "visible";
+function loop() { drawGL(); frame = live() ? requestAnimationFrame(loop) : 0; }
+function kick() { if (!frame) frame = requestAnimationFrame(loop); }
+document.addEventListener("visibilitychange", kick); window.addEventListener("resize", () => { drawGL(); placePen(); placeMarker(); });
+
+// ---------- SVG ----------
+let openStack = [];
+function closeTags(text) {
+  const s = text.indexOf("<svg"); if (s < 0) return null;
+  let t = text.slice(s); const end = t.lastIndexOf(">"); if (end < 0) return null;
+  t = t.slice(0, end + 1);
+  const stack = [], re = /<(\/?)([a-zA-Z][\w:.-]*)\b[^>]*?(\/?)>/g; let m;
+  while ((m = re.exec(t))) { if (m[1]) { const i = stack.lastIndexOf(m[2]); if (i >= 0) stack.length = i; } else if (!m[3]) stack.push(m[2]); }
+  openStack = stack.slice();
+  return t + stack.reverse().map(n => `</${n}>`).join("");
+}
+function parseSVG(text) {
+  const closed = text ? closeTags(text) : null; if (!closed) return null;
+  const doc = new DOMParser().parseFromString(closed, "image/svg+xml");
+  if (doc.querySelector("parsererror")) return null;
+  const root = document.importNode(doc.documentElement, true);
+  if (!root.getAttribute("viewBox")) {
+    const w = parseFloat(root.getAttribute("width")), h = parseFloat(root.getAttribute("height"));
+    root.setAttribute("viewBox", `0 0 ${w || 1024} ${h || 1024}`);
+  }
+  root.removeAttribute("width"); root.removeAttribute("height");
+  root.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  return root;
+}
+const viewBox = root => (root.getAttribute("viewBox") || "0 0 1024 1024").split(/[\s,]+/).map(Number);
+const isOutline = el => { const st = el.getAttribute("stroke"), f = el.getAttribute("fill"); return st && st !== "none" && f === "none"; };
+
+// ---------- Drawing (4.3): one pen, moving at a steady hand's pace ----------
+// Every shape is drawn by the pen in order: its outline is traced, and only when the pen reaches the end does
+// its colour fade in. The pen's speed is smoothed (it accelerates and slows like a hand) and is set by how
+// much is waiting, so it trails the model calmly instead of jumping to wherever the text has got to.
+// The shape still being written is part of the same queue, so the pen can keep tracing it as it streams.
+const PEN = { drain: 0.7, vMin: 320, vMax: 3600, tau: 0.22, fillMs: 300, lineFadeMs: 460, dipMs: 260, spreadMs: 520 };
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+let pen = null;        // { revealed, drawn: Map, done: Map(index → time), instant: Set, v, raf, t }
+let ink = null;        // the shape being written: { index, tag, geo, el, drawn, len, k }
+let overlays = [];     // index → overlay stroke element in the current render
+let penEl = null;
+
+function resetPen(count = 0) {
+  pen = { revealed: count, drawn: new Map(), done: new Map(), lineAt: new Map(), instant: new Set(), spreads: new Map(), v: 0, raf: 0, t: 0, g: null, pos: null };
+  ink = null; overlays = []; $("clips").replaceChildren();
+}
+resetPen();
+
+// Guide lines keep a constant on-screen width (non-scaling stroke), which also makes the browser measure their
+// dashes in screen pixels. The pen counts in the artwork's own units, so convert, or the line runs ahead of the dot.
+function reveal(g, len) { g.style.strokeDasharray = `${len * scaleOf(g)} 1000000`; }
+// The artwork's own shapes, never the pen's guide lines.
+const shapesOf = root => root ? [...root.querySelectorAll(SHAPES)].filter(e => !e.hasAttribute("data-tw")) : [];
+const scaleOf = el => { try { const m = el.getScreenCTM(); return m ? Math.hypot(m.a, m.b) : 1; } catch (e) { return 1; } };
+const lengthOf = el => { try { return el.getTotalLength ? el.getTotalLength() : 0; } catch (e) { return 0; } };
+
+function overlayFor(el, colour) {
+  const g = el.cloneNode(false);
+  g.removeAttribute("class"); g.removeAttribute("id"); g.removeAttribute("opacity"); g.style.cssText = "";
+  g.setAttribute("fill", "none"); g.setAttribute("stroke", colour);
+  g.setAttribute("stroke-width", "1.75"); g.setAttribute("vector-effect", "non-scaling-stroke");
+  g.setAttribute("stroke-linecap", "round"); g.setAttribute("stroke-linejoin", "round");
+  g.style.pointerEvents = "none"; g.setAttribute("data-tw", "");
+  return g;
+}
+function showFill(el, since) {          // fade the shape in; `since` lets a re-render pick up mid-fade
+  el.style.opacity = "";
+  if (since == null) return;
+  const a = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: PEN.fillMs, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "backwards" });
+  a.currentTime = Math.max(0, performance.now() - since);
+}
+function fadeLine(g, since) {
+  const a = g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: PEN.lineFadeMs, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+  a.currentTime = Math.max(0, performance.now() - since);
+  a.onfinish = () => g.remove();
+}
+
+function setSVG(text, animate) {
+  const root = parseSVG(text);
+  if (!root) { svgLayer.replaceChildren(); lastCount = 0; hidePen(); dropLive(); resetPen(); return; }
+  svgLayer.replaceChildren(root);
+  const shapes = shapesOf(root), count = shapes.length;
+  if (!animate || reduceMotion()) { resetPen(count); lastCount = count; hidePen(); dropLive(); return; }
+  if (count < lastCount || count < pen.revealed) resetPen(0);
+  // the shape we were tracing live has closed: it keeps the pen's progress
+  if (ink && ink.index < count) { pen.drawn.set(ink.index, Math.max(pen.drawn.get(ink.index) || 0, ink.drawn)); ink = null; }
+  const vb = viewBox(root), now = performance.now();
+  overlays = [];
+  shapes.forEach((el, i) => {
+    if (i < pen.revealed) {
+      const t = pen.done.get(i), lt = pen.lineAt.get(i);
+      if (pen.spreads.has(i)) clipSpread(i, el);
+      else if (t != null && now - t < PEN.fillMs) showFill(el, t);
+      if (lt != null && now - lt < PEN.lineFadeMs) { const g = overlayFor(el, inkFor(el.parentElement)); g.style.strokeDasharray = "none"; el.after(g); fadeLine(g, lt); }
+      return;
+    }
+    if (i >= lastCount && !pen.instant.has(i)) {   // new shapes: a full-canvas background, text or a dot just fades in
+      let big = false; try { const b = el.getBBox(); big = b.width >= vb[2] * .97 && b.height >= vb[3] * .97; } catch (e) {}
+      if (big || el.tagName === "text" || lengthOf(el) * scaleOf(el) < 6) pen.instant.add(i);
+    }
+    el.style.opacity = 0;
+    if (pen.instant.has(i)) return;
+    const g = overlayFor(el, inkFor(el.parentElement));
+    el.after(g); overlays[i] = g;
+    reveal(g, pen.drawn.get(i) || 0);
+  });
+  lastCount = count;
+  if (S.tail) setTail(S.tail);
+  startPen();
+}
+
+// ---------- The shape being written ----------
+const LIVE_TAGS = /<(path|polygon|polyline|line|rect|circle|ellipse)\b([\s\S]*)$/;
+const GEOMETRY = { path: ["d"], polygon: ["points"], polyline: ["points"], line: ["x1", "y1", "x2", "y2"],
+                   rect: ["x", "y", "width", "height"], circle: ["cx", "cy", "r"], ellipse: ["cx", "cy", "rx", "ry"] };
+function tagAttrs(body) {
+  const out = {}, re = /([\w:-]+)\s*=\s*"([^"]*)"/g; let a;
+  while ((a = re.exec(body))) out[a[1]] = a[2];
+  // The attribute still being written: only a path's d or points can be drawn early, and only up to the
+  // last finished number, so a half-typed coordinate ("26" on its way to "262") never makes the line jump.
+  const open = /([\w:-]+)\s*=\s*"([^"]*)$/.exec(body);
+  if (open && (open[1] === "d" || open[1] === "points")) out[open[1]] = open[2].replace(/[-+]?[\d.]*$/, "").replace(/[\s,]+$/, "");
+  return out;
+}
+function openParent() {
+  let node = svgLayer.querySelector("svg");
+  for (const name of openStack.slice(1)) { const c = node && node.lastElementChild; if (!c || c.tagName !== name) break; node = c; }
+  return node;
+}
+function inkFor(parent) {
+  for (let n = parent; n && n.tagName !== "svg"; n = n.parentElement) {
+    for (const k of ["fill", "stroke"]) { const v = n.getAttribute(k); if (v && v !== "none" && !v.startsWith("url")) return v; }
+  }
+  const bg = svgLayer.querySelector(SHAPES), f = bg && bg.getAttribute("fill");   // first shape is usually the background
+  if (f && /^#([0-9a-f]{6})$/i.test(f)) { const v = parseInt(f.slice(1), 16); const l = ((v >> 16) * .3 + ((v >> 8) & 255) * .59 + (v & 255) * .11) / 255; return l < .45 ? "#F2F2F2" : "#1C1C1E"; }
+  return "#1C1C1E";
+}
+function setTail(tail) {
+  const m = S.view === "draw" && !reduceMotion() && LIVE_TAGS.exec(tail || "");
+  if (!m) { dropLive(); return; }
+  const tag = m[1], attrs = tagAttrs(m[2]);
+  if (!GEOMETRY[tag].every(k => k in attrs) || (tag === "path" && !/[0-9]/.test(attrs.d || ""))) return;
+  const parent = openParent(); if (!parent) return;
+  const geo = GEOMETRY[tag].map(k => attrs[k]).join(" ");
+  const fresh = !ink || ink.tag !== tag || ink.index !== lastCount || !geo.startsWith(ink.geo.slice(0, Math.min(ink.geo.length, 24)));
+  if (fresh) ink = { index: lastCount, tag, geo, el: null, drawn: 0, len: 0, k: 1 };
+  if (!ink.el || !ink.el.isConnected) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    parent.appendChild(el);
+    ink.el = overlayFor(el, inkFor(parent)); el.replaceWith(ink.el);
+  }
+  ink.geo = geo;
+  for (const k of GEOMETRY[tag]) ink.el.setAttribute(k, attrs[k]);
+  if (attrs.transform) ink.el.setAttribute("transform", attrs.transform);
+  ink.len = Math.max(ink.len, lengthOf(ink.el));          // the line only ever grows
+  ink.k = scaleOf(ink.el);
+  reveal(ink.el, ink.drawn);
+  startPen();
+}
+function dropLive() { if (ink && ink.el && ink.el.isConnected) ink.el.remove(); ink = null; }
+
+// ---------- The pen ----------
+// For each shape: glide to where its outline starts, trace it, then (for a filled shape) dip the brush in the
+// shape's colour, glide to its centre, drop, and let the colour spread out from there. Gestures shorten when
+// many shapes are waiting, so the pen never falls far behind.
+const ease = { inOut: t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, out: t => 1 - Math.pow(1 - t, 3) };
+function toScreen(el, x, y) {
+  const m = el.getScreenCTM(), r = plate.getBoundingClientRect();
+  return m ? { x: x * m.a + y * m.c + m.e - r.left, y: x * m.b + y * m.d + m.f - r.top } : null;
+}
+function pointOn(el, at) { try { const p = el.getPointAtLength(Math.min(at, el.getTotalLength())); return toScreen(el, p.x, p.y); } catch (e) { return null; } }
+function fillOf(el) {
+  const f = getComputedStyle(el).fill;
+  return !f || f === "none" || f.startsWith("url") || f === "rgba(0, 0, 0, 0)" ? null : f;
+}
+// A point inside the shape near the middle of its box (a ring's centre is outside it), and how far the colour
+// has to spread from there to cover the whole box.
+function centreOf(el) {
+  const b = el.getBBox(), c = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  const inside = (x, y) => { try { return !el.isPointInFill || el.isPointInFill(new DOMPoint(x, y)); } catch (e) { return true; } };
+  let best = c;
+  if (!inside(c.x, c.y)) {
+    let bd = Infinity;
+    for (let gx = 1; gx < 8; gx++) for (let gy = 1; gy < 8; gy++) {
+      const x = b.x + b.width * gx / 8, y = b.y + b.height * gy / 8, d = (x - c.x) ** 2 + (y - c.y) ** 2;
+      if (d < bd && inside(x, y)) { bd = d; best = { x, y }; }
+    }
+  }
+  const R = Math.max(...[[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]
+    .map(([x, y]) => Math.hypot(x - best.x, y - best.y))) * 1.02 + 1;
+  return { ...best, R };
+}
+function clipSpread(i, el) {
+  const sp = pen.spreads.get(i); if (!sp) return;
+  let cp = document.getElementById("twsp" + i);
+  if (!cp) {
+    cp = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
+    cp.id = "twsp" + i; cp.setAttribute("clipPathUnits", "userSpaceOnUse");
+    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    c.setAttribute("cx", sp.x); c.setAttribute("cy", sp.y); c.setAttribute("r", 0);
+    cp.appendChild(c); $("clips").appendChild(cp);
+  }
+  el.setAttribute("clip-path", `url(#twsp${i})`); el.style.opacity = "";
+  sp.el = el;
+}
+function stepSpreads(now) {
+  for (const [i, sp] of pen.spreads) {
+    const k = Math.min(1, (now - sp.start) / sp.ms), c = document.querySelector(`#twsp${i} circle`);
+    if (c) c.setAttribute("r", sp.R * ease.out(k));
+    if (k >= 1) { if (sp.el) sp.el.removeAttribute("clip-path"); document.getElementById("twsp" + i)?.remove(); pen.spreads.delete(i); }
+  }
+}
+let penBusy = false;
+function busy(b) { if (b !== penBusy) { penBusy = b; post({ pen: b }); } }   // the app waits for the pen before showing the result
+function startPen() { if (!pen.raf && S.view === "draw") { pen.t = performance.now(); pen.raf = requestAnimationFrame(penFrame); busy(true); } }
+function setDot(colour) { $("pen").style.setProperty("--dot", colour || "#fff"); }
+function movePen(p) {
+  if (!p) return;
+  const last = trail.pts[trail.pts.length - 1];
+  if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 0.4) { trail.pts.push({ x: p.x, y: p.y, t: performance.now() }); kickTrail(); }
+  pen.pos = p; $("pen").style.transform = `translate(${p.x}px, ${p.y}px)`; $("pen").style.opacity = 1;
+}
+
+// ---------- Light trail: a short comet tail behind the moving pen ----------
+// The last ~240 ms of the pen's path, thickest and brightest at the pen, thinning and fading behind it.
+// A soft halo carries the contrast colour (dark on light artwork, light on dark) or, after a dip, the
+// shape's colour; a thin bright core runs down the middle, so it reads as light on any background.
+const trail = { pts: [], raf: 0, life: 420, reach: 84 };   // fades over 420 ms; at most ~84 px long
+function kickTrail() { if (!trail.raf && !reduceMotion()) trail.raf = requestAnimationFrame(drawTrail); }
+function clearTrail() { trail.pts = []; const c = $("trail"); c.getContext("2d").clearRect(0, 0, c.width, c.height); }
+function drawTrail(now) {
+  trail.raf = 0;
+  const c = $("trail"), dpr = devicePixelRatio || 1, w = plate.clientWidth, h = plate.clientHeight;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const x = c.getContext("2d");
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
+  trail.pts = trail.pts.filter(p => now - p.t < trail.life);
+  if (S.view !== "draw") { trail.pts = []; return; }
+  const pts = trail.pts;
+  if (pts.length > 1) {
+    const dot = getComputedStyle($("pen")).getPropertyValue("--dot").trim();
+    const halo = dot && dot !== "#fff" ? dot : inkFor(null);
+    // walk back from the pen, measuring distance: strength falls off with distance and with age
+    const segs = []; let dist = 0;
+    for (let i = pts.length - 1; i > 0 && dist < trail.reach; i--) {
+      const a = pts[i - 1], b = pts[i], d = Math.hypot(b.x - a.x, b.y - a.y);
+      const kd = 1 - dist / trail.reach, kt = 1 - (now - b.t) / trail.life;
+      dist += d;
+      if (kt > 0) segs.push([a, b, kd * kt]);
+    }
+    x.lineCap = "round"; x.lineJoin = "round";
+    for (let pass = 0; pass < 2; pass++) {
+      for (const [a, b, k] of segs) {
+        x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y);
+        if (pass === 0) {                                     // the soft halo
+          x.strokeStyle = halo; x.globalAlpha = 0.42 * k * k; x.lineWidth = 1.5 + 8 * k;
+          x.shadowColor = halo; x.shadowBlur = 12 * k;
+        } else {                                              // the bright core
+          x.strokeStyle = "#ffffff"; x.globalAlpha = 0.95 * Math.pow(k, 1.4); x.lineWidth = 0.6 + 2.4 * k;
+          x.shadowColor = "rgba(255,255,255,.9)"; x.shadowBlur = 6 * k;
+        }
+        x.stroke();
+      }
+    }
+    x.globalAlpha = 1; x.shadowBlur = 0;
+  }
+  if (pts.length) trail.raf = requestAnimationFrame(drawTrail);
+}
+function glide(to, then, crowd, ms) {
+  const from = pen.pos || to, d = Math.hypot(to.x - from.x, to.y - from.y);
+  if (d < 2) { movePen(to); return then(); }
+  pen.g = { kind: "glide", from, to, t0: performance.now(), ms: ms ?? Math.min(240, 90 + d * 0.3) * crowd, then };
+}
+function penFrame(now) {
+  pen.raf = 0;
+  if (S.view !== "draw") { busy(false); return; }
+  const dt = Math.min(0.05, (now - pen.t) / 1000); pen.t = now;
+  stepSpreads(now);
+  const root = svgLayer.querySelector("svg"); if (!root) { busy(false); return; }
+  const shapes = shapesOf(root);
+  let backlog = 0, waiting = 0;
+  for (let i = pen.revealed; i < shapes.length; i++) {
+    if (pen.instant.has(i)) continue;
+    backlog += Math.max(0, lengthOf(shapes[i]) - (pen.drawn.get(i) || 0)) * scaleOf(shapes[i]); waiting++;
+  }
+  if (ink) backlog += Math.max(0, ink.len - ink.drawn) * ink.k;
+  // shorter gestures the further behind the pen is: each finished shape still waiting shrinks them
+  const crowd = Math.max(0.15, Math.min(1, 1 / (1 + Math.max(0, waiting - 0.5) * 0.55)));
+  let target = backlog / PEN.drain;
+  if (waiting) target = Math.max(target, PEN.vMin);
+  pen.v += (Math.min(target, PEN.vMax) - pen.v) * (1 - Math.exp(-dt / PEN.tau));
+  let budget = pen.v * dt;
+
+  for (let guard = 0; guard < 64; guard++) {
+    // a gesture in progress (gliding somewhere, or the drop) owns the pen until it ends
+    if (pen.g) {
+      const g = pen.g, k = Math.min(1, (now - g.t0) / g.ms);
+      if (g.kind === "glide") {
+        const e = ease.inOut(k);
+        movePen({ x: g.from.x + (g.to.x - g.from.x) * e, y: g.from.y + (g.to.y - g.from.y) * e });
+        if (k < 1) break; pen.g = null; g.then(); continue;
+      }
+      if (g.kind === "drop") {
+        if (!g.hit && k >= 0.38) { g.hit = true; g.onHit(); }
+        if (k < 1) break; pen.g = null; continue;
+      }
+    }
+    if (pen.revealed < shapes.length) {
+      const i = pen.revealed, el = shapes[i];
+      if (pen.instant.has(i)) { pen.done.set(i, now); showFill(el, now); pen.revealed++; continue; }
+      const len = lengthOf(el), d = pen.drawn.get(i) || 0, g = overlays[i];
+      if (penEl !== el) {                         // arrive at the start of this outline first
+        penEl = el; penLabel(`path ${i + 1} · ${isOutline(el) ? "outline" : "fill"}`); setDot(null);
+        const p = pointOn(el, d); if (p) { glide(p, () => {}, crowd); continue; }
+      }
+      const step = Math.min(len - d, budget / (scaleOf(el) || 1));
+      if (step > 0) { pen.drawn.set(i, d + step); budget -= step * scaleOf(el); }
+      if (g) reveal(g, pen.drawn.get(i));
+      movePen(pointOn(el, pen.drawn.get(i)));
+      if (pen.drawn.get(i) < len - 0.01) break;
+      const colour = fillOf(el);
+      if (!colour || isOutline(el)) {               // a line: it simply becomes itself
+        if (g) fadeLine(g, now); pen.lineAt.set(i, now); pen.done.set(i, now); showFill(el, now); pen.revealed++; continue;
+      }
+      // dip the brush in this shape's colour, carry it to the middle, drop, spread
+      const c = centreOf(el), at = toScreen(el, c.x, c.y), small = c.R * scaleOf(el) < 14;
+      setDot(colour); penLabel(`path ${i + 1} · fill`);
+      glide(at || pen.pos, () => {
+        const ms = PEN.dipMs * crowd;
+        pen.g = { kind: "drop", t0: performance.now(), ms, hit: false, onHit: () => {
+          const t = performance.now();
+          // the plate may have re-rendered since this gesture began: use the shape as it is now
+          const now_el = shapesOf(svgLayer.querySelector("svg"))[i] || el, now_g = overlays[i];
+          const ms = PEN.spreadMs * Math.max(0.55, crowd), lineAt = t + ms * 0.62;   // the edge stays until the colour nears it
+          pen.spreads.set(i, { x: c.x, y: c.y, R: c.R, start: t, ms });
+          clipSpread(i, now_el); if (now_g) fadeLine(now_g, lineAt); pen.lineAt.set(i, lineAt); pen.done.set(i, t); pen.revealed++;
+          ripple(colour);
+        } };
+        $("pen").querySelector("i").animate(
+          [{ transform: "scale(1)" }, { transform: "scale(.55) translateY(3px)", offset: .38 }, { transform: "scale(1.35)", offset: .62 }, { transform: "scale(1)" }],
+          { duration: ms, easing: "cubic-bezier(0.45, 0.05, 0.25, 1)" });
+      }, crowd, small ? 60 * crowd : Math.min(260, 120 + Math.hypot(at ? at.x - pen.pos.x : 0, at ? at.y - pen.pos.y : 0) * 0.35) * crowd);
+      continue;
+    }
+    // everything finished is drawn: follow the shape the model is writing now
+    if (ink && ink.el && ink.el.isConnected) {
+      if (penEl !== ink.el) {
+        penEl = ink.el; penLabel(`path ${ink.index + 1} · drawing`); setDot(null);
+        const p = pointOn(ink.el, ink.drawn); if (p) { glide(p, () => {}, crowd); continue; }
+      }
+      if (budget > 0) ink.drawn = Math.min(ink.len, ink.drawn + budget / (ink.k || 1));
+      reveal(ink.el, ink.drawn);
+      movePen(pointOn(ink.el, ink.drawn));
+    }
+    break;
+  }
+  if (backlog <= 0.5 && !pen.g && !ink) pen.v = 0;  // nothing left to draw: the hand is at rest
+  if (backlog > 0.5 || pen.g || pen.spreads.size) pen.raf = requestAnimationFrame(penFrame);
+  else busy(false);
+}
+function ripple(colour) {
+  $("pen").querySelector("b").animate([{ opacity: .9, transform: "scale(1)" }, { opacity: 0, transform: "scale(4.2)" }],
+    { duration: 520, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+}
+function penLabel(t) { $("pen").querySelector("span").textContent = t; }
+function placePen() { if (pen.pos) movePen(pen.pos); }
+// Leaving the drawing view: everything still queued fades in together.
+function flushPen() {
+  const root = svgLayer.querySelector("svg"); pen.g = null;
+  for (const [i, sp] of pen.spreads) { if (sp.el) sp.el.removeAttribute("clip-path"); }
+  pen.spreads.clear(); $("clips").replaceChildren();
+  if (!root) return;
+  const now = performance.now(), shapes = shapesOf(root);
+  shapes.forEach((el, i) => { if (i >= pen.revealed) showFill(el, now); });
+  root.querySelectorAll("[data-tw]").forEach(g => g.remove());   // no guide lines outside drawing
+  pen.revealed = shapes.length; cancelAnimationFrame(pen.raf); pen.raf = 0; busy(false);
+}
+function hidePen() { $("pen").style.opacity = 0; penEl = null; pen.pos = null; setDot(null); clearTrail(); }
+
+// The unfinished path after a break: shown, then fades out over 400 ms (8.7).
+function setCut(text) {
+  cutLayer.replaceChildren(); $("marker").style.opacity = 0;
+  if (!text || !S.svg) return;
+  const root = parseSVG(S.svg.replace(/<\/svg>\s*$/, "") + text + "</svg>");
+  if (!root) return;
+  const shapes = root.querySelectorAll(SHAPES), cut = shapes[shapes.length - 1];
+  shapes.forEach(s => { if (s !== cut) s.style.visibility = "hidden"; });
+  root.querySelectorAll("*").forEach(n => { if (n !== cut && !n.contains(cut) && !n.querySelector?.(SHAPES)) {} });
+  cutLayer.replaceChildren(root);
+  if (cut) { cut.classList.add("gone"); markerAt(cut); }
+}
+function markerAt(el) {
+  $("marker").dataset.ok = "0";
+  try {
+    const len = el.getTotalLength ? el.getTotalLength() : 0;
+    const p = el.getTotalLength ? el.getPointAtLength(len) : { x: el.getBBox().x, y: el.getBBox().y };
+    const m = el.getScreenCTM(), r = plate.getBoundingClientRect();
+    const x = p.x * m.a + p.y * m.c + m.e - r.left, y = p.x * m.b + p.y * m.d + m.f - r.top;
+    $("marker").dataset.x = x; $("marker").dataset.y = y; $("marker").dataset.ok = "1";
+  } catch (e) {}
+  placeMarker();
+}
+function placeMarker() {
+  const mk = $("marker"); mk.querySelector("span").textContent = S.marker;
+  if (!S.marker || mk.dataset.ok !== "1") { mk.style.opacity = 0; return; }
+  const r = plate.getBoundingClientRect();
+  const x = Math.min(Math.max(+mk.dataset.x, 16), r.width - 150), y = Math.min(Math.max(+mk.dataset.y, 20), r.height - 40);
+  mk.style.transform = `translate(${x}px, ${y}px)`; mk.style.opacity = 1;
+}
+function markLastShape() {   // "Stopped here": end of the last drawn path
+  const shapes = svgLayer.querySelectorAll(SHAPES), last = shapes[shapes.length - 1];
+  if (last) markerAt(last); else placeMarker();
+}
+
+// Keylines + anchor points on the SVG side of the compare line (fade to 55%).
+function pathPoints(d) {
+  const toks = d.match(/[MmLlHhVvCcSsQqTtAaZz]|-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || [];
+  const N = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7 };
+  const pts = []; let cmd = "M", x = 0, y = 0, sx = 0, sy = 0, i = 0;
+  while (i < toks.length) {
+    if (/[A-Za-z]/.test(toks[i])) { cmd = toks[i++]; if (cmd === "Z" || cmd === "z") { x = sx; y = sy; continue; } }
+    const C = cmd.toUpperCase(), n = N[C], rel = cmd !== C; if (!n) { i++; continue; }
+    const a = toks.slice(i, i + n).map(Number); if (a.length < n) break; i += n;
+    const ox = rel ? x : 0, oy = rel ? y : 0;
+    if (C === "H") x = ox + a[0]; else if (C === "V") y = oy + a[0];
+    else { x = ox + a[n - 2]; y = oy + a[n - 1]; }
+    pts.push([x, y]);
+    if (C === "M") { sx = x; sy = y; cmd = rel ? "l" : "L"; }
+  }
+  return pts;
+}
+function buildKeys() {
+  keysLayer.replaceChildren();
+  const src = svgLayer.querySelector("svg"); if (!src) return;
+  const root = src.cloneNode(true), vb = viewBox(root), unit = Math.max(vb[2], vb[3]) / 130;
+  const shapes = [...root.querySelectorAll(SHAPES)];
+  const withAnchors = shapes.length <= 160;
+  shapes.forEach((el, i) => {
+    el.removeAttribute("class"); el.style.cssText = "";
+    if (i === bgIndex) { el.remove(); return; }
+    el.setAttribute("fill", "none"); el.setAttribute("stroke", "#12213A"); el.setAttribute("stroke-width", "1.4");
+    el.setAttribute("vector-effect", "non-scaling-stroke"); el.removeAttribute("opacity"); el.removeAttribute("fill-opacity");
+    if (!withAnchors || el.tagName !== "path") return;
+    const pts = pathPoints(el.getAttribute("d") || "");
+    const step = Math.max(1, Math.ceil(pts.length / 40));
+    for (let k = 0; k < pts.length; k += step) {
+      const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      r.setAttribute("x", pts[k][0] - unit / 2); r.setAttribute("y", pts[k][1] - unit / 2);
+      r.setAttribute("width", unit); r.setAttribute("height", unit);
+      r.setAttribute("fill", "#fff"); r.setAttribute("stroke", "#12213A"); r.setAttribute("stroke-width", "1"); r.setAttribute("vector-effect", "non-scaling-stroke");
+      el.parentNode.insertBefore(r, el.nextSibling);
+    }
+  });
+  keysLayer.appendChild(root);
+}
+// First shape that covers the whole canvas is the background (Save SVG and PNG can drop it).
+function findBackground() {
+  bgIndex = -1;
+  const root = svgLayer.querySelector("svg"); if (!root) return;
+  const vb = viewBox(root), shapes = root.querySelectorAll(SHAPES);
+  for (let i = 0; i < Math.min(3, shapes.length); i++) {
+    try { const b = shapes[i].getBBox(); if (b.width >= vb[2] * .97 && b.height >= vb[3] * .97) { bgIndex = i; break; } } catch (e) {}
+  }
+  post({ bg: bgIndex, w: vb[2], h: vb[3] });
+}
+
+// ---------- Compare ----------
+function applySplit() {
+  const pct = (S.split * 100).toFixed(2), cmp = S.view === "done";
+  svgLayer.style.clipPath = cmp ? `inset(0 0 0 ${pct}%)` : "none";
+  keysLayer.style.clipPath = cmp ? `inset(0 0 0 ${pct}%)` : "none";
+  $("split").style.left = pct + "%";
+}
+let splitAnim = 0, splitGuard = 0, splitRun = 0;
+// Animation frames stop while the window is hidden, so a timer makes sure the sweep still lands.
+function sweepSplit(from, to, ms, done) {
+  cancelAnimationFrame(splitAnim); clearTimeout(splitGuard);
+  const t = performance.now(), run = ++splitRun;
+  let finished = false;
+  const finish = () => { if (finished || run !== splitRun) return; finished = true; cancelAnimationFrame(splitAnim); clearTimeout(splitGuard); S.split = to; applySplit(); done && done(); };
+  const step = () => {
+    const k = Math.min(1, (performance.now() - t) / ms), e = 1 - Math.pow(1 - k, 4);
+    if (k >= 1) return finish();
+    S.split = from + (to - from) * e; applySplit();
+    splitAnim = requestAnimationFrame(step);
+  };
+  splitAnim = requestAnimationFrame(step);
+  splitGuard = setTimeout(finish, ms + 60);
+}
+function dragTo(e) {
+  const r = plate.getBoundingClientRect(), v = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const was = Math.abs(S.split - .5) < .006; S.split = v; applySplit();
+  if (!was && Math.abs(v - .5) < .006) post({ haptic: "alignment" });
+  post({ split: v });
+}
+plate.addEventListener("pointerdown", e => { if (S.view !== "done") return; dragging = true; cancelAnimationFrame(splitAnim); clearTimeout(splitGuard); splitRun++; plate.setPointerCapture(e.pointerId); dragTo(e); });
+plate.addEventListener("pointermove", e => {
+  if (dragging) dragTo(e);
+  if (S.view === "png") { const r = plate.getBoundingClientRect(); loupePoint = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; drawLoupe(); }
+});
+plate.addEventListener("pointerup", () => { dragging = false; });
+
+// ---------- PNG preview + loupe ----------
+let raster = null, rasterKey = "";
+async function rasterize(scale, transparent) {
+  const src = svgLayer.querySelector("svg"); if (!src) return null;
+  const vb = viewBox(src), w = Math.round(vb[2] * scale), h = Math.round(vb[3] * scale);
+  const clone = src.cloneNode(true);
+  clone.querySelectorAll(".tw-fill,.tw-line").forEach(e => { e.removeAttribute("class"); e.style.strokeDasharray = ""; e.style.strokeDashoffset = ""; });
+  if (transparent && bgIndex >= 0) clone.querySelectorAll(SHAPES)[bgIndex]?.remove();
+  clone.setAttribute("width", w); clone.setAttribute("height", h); clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  const im = new Image();
+  im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+  await im.decode();
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  c.getContext("2d").drawImage(im, 0, 0, w, h);
+  return c;
+}
+async function updatePNG() {
+  const on = S.view === "png" && S.png;
+  $("loupeWrap").classList.toggle("on", !!on);
+  $("checker").classList.toggle("on", !!(on && S.png.transparent));
+  // The preview on the plate drops the background shape too, so it shows what the PNG will be.
+  const bgEl = bgIndex >= 0 ? svgLayer.querySelectorAll(SHAPES)[bgIndex] : null;
+  if (bgEl) bgEl.style.visibility = on && S.png.transparent ? "hidden" : "";
+  if (!on) return;
+  const key = `${S.png.scale}|${S.png.transparent}|${S.svg.length}`;
+  if (key !== rasterKey) {
+    rasterKey = key; raster = await rasterize(S.png.scale, S.png.transparent);
+    if (raster) raster.toBlob(b => post({ png: { bytes: b ? b.size : 0, w: raster.width, h: raster.height } }), "image/png");
+  }
+  $("loupeLabel").textContent = `Pixels at ${S.png.scale}×`;
+  drawLoupe();
+}
+function drawLoupe() {
+  if (!raster || S.view !== "png") return;
+  const n = 18, c = document.createElement("canvas"); c.width = c.height = n;
+  const cx = Math.round(loupePoint[0] * raster.width - n / 2), cy = Math.round(loupePoint[1] * raster.height - n / 2);
+  const x = c.getContext("2d"); x.imageSmoothingEnabled = false;
+  if (S.png.transparent) { for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { x.fillStyle = (i + j) % 2 ? "#2a2a2d" : "#1c1c1f"; x.fillRect(i, j, 1, 1); } }
+  x.drawImage(raster, cx, cy, n, n, 0, 0, n, n);
+  const { gl, u } = L; L.upload(c);
+  gl.viewport(0, 0, lc.width, lc.height); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(u("u_res"), lc.width, lc.height); gl.uniform1f(u("u_px"), lc.width / n);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// ---------- State ----------
+// The blur softens the picture under the engraving, never the engraved lines themselves.
+let sourceEl = null, noiseEl = null;
+function uploadSource() {
+  if (!sourceEl) { hasTex = false; drawGL(); return; }
+  if (S.blur > 0) {
+    const w = sourceEl.naturalWidth || sourceEl.width, h = sourceEl.naturalHeight || sourceEl.height;
+    const k = w / Math.max(1, plate.getBoundingClientRect().width);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d"); x.filter = `blur(${(S.blur * k).toFixed(1)}px)`; x.drawImage(sourceEl, 0, 0, w, h);
+    E.upload(c);
+  } else E.upload(sourceEl);
+  hasTex = true; drawGL();
+}
+function setImage(src) {
+  imageEl = null; imgLayer.replaceChildren();
+  if (!src) { sourceEl = S.noise ? (noiseEl = noiseEl || noiseCanvas()) : null; if (!S.noise) noiseEl = null; uploadSource(); return; }
+  const im = new Image(); im.src = src;
+  im.decode().then(() => { if (S.image !== src) return; sourceEl = im; imageEl = im; uploadSource(); kick(); }).catch(() => {});
+  const shown = new Image(); shown.src = src; imgLayer.appendChild(shown);
+  $("thumb").querySelector("img").src = src;
+}
+
+function applyView() {
+  const v = S.view;
+  // Engraved only while painting (and behind an unfinished result); full colour once the image exists.
+  const engraved = ["paint", "limit", "broken"].includes(v) && hasTexOrNoise();
+  $("glWrap").classList.toggle("hide", !engraved);
+  imgLayer.classList.toggle("hide", !(["review", "read", "done"].includes(v) && !!S.image));
+  $("thumb").classList.toggle("on", v === "draw" && !!S.image);
+  $("thumb").querySelector("span").textContent = S.thumbLabel || "Your image";
+  svgLayer.classList.toggle("off", !["draw", "done", "limit", "broken", "png"].includes(v));
+  $("scan").classList.toggle("off", v !== "read" || matchMedia("(prefers-reduced-motion: reduce)").matches);
+  $("split").classList.toggle("off", v !== "done");
+  $("knob").classList.toggle("on", v === "done");
+  document.body.classList.toggle("compare", v === "done");
+  keysLayer.classList.toggle("on", v === "done" && S.keys);
+  if (v !== "draw") { hidePen(); dropLive(); flushPen(); }
+  if (v !== "broken") cutLayer.replaceChildren();
+  plate.classList.toggle("light", v === "png" && S.png && S.png.transparent);
+  applySplit(); placeMarker(); kick(); updatePNG();
+}
+const hasTexOrNoise = () => !!S.image || S.noise;
+// Gap boxes arrive as flat [x, y, w, h, ...] in the artwork square's 0...1 space; pad them a touch.
+function drawGaps() {
+  const g = S.gaps || [], host = $("gaps"), NS = "http://www.w3.org/2000/svg";
+  host.replaceChildren();
+  if (!g.length) return;
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 1 1");
+  for (let i = 0; i + 3 < g.length; i += 4) {
+    const p = 0.012, r = document.createElementNS(NS, "rect");
+    r.setAttribute("x", g[i] - p); r.setAttribute("y", g[i + 1] - p);
+    r.setAttribute("width", g[i + 2] + 2 * p); r.setAttribute("height", g[i + 3] + 2 * p);
+    r.setAttribute("rx", 0.012);
+    svg.appendChild(r);
+  }
+  host.appendChild(svg);
+}
+
+window.tw = {
+  set(next) {
+    const prev = { ...S };
+    Object.assign(S, next);
+    if ("noise" in next && !S.image && next.noise !== prev.noise) setImage("");
+    if ("image" in next && next.image !== prev.image) setImage(next.image);
+    if ("blur" in next && next.blur !== prev.blur) uploadSource();
+    if ("sp" in next) drawGL();
+    if ("tail" in next && next.tail !== prev.tail && !("svg" in next && next.svg !== prev.svg)) setTail(S.tail);
+    if ("svg" in next && next.svg !== prev.svg) { setSVG(S.svg, !!S.animate); if (S.view === "done" || S.view === "png") { findBackground(); } }
+    if ("view" in next && next.view !== prev.view) {
+      applyView();
+      if (S.view === "done") {
+        findBackground(); buildKeys();
+        if (next.splitFrom != null) { S.split = next.splitFrom; applySplit(); sweepSplit(next.splitFrom, 0.5, 480, () => post({ haptic: "alignment" })); }
+      }
+      if (S.view === "limit") markLastShape();
+    } else if ("png" in next) updatePNG();
+    if ("cut" in next && S.view === "broken") setCut(S.cut);
+    if ("split" in next && !("view" in next)) applySplit();
+    if ("keys" in next) keysLayer.classList.toggle("on", S.view === "done" && S.keys);
+    for (const k of ["chipL", "chipR"]) if (k in next) $(k).textContent = S[k];
+    if ("chipC" in next) $("chipC").innerHTML = S.chipC ? `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#F2F2F2" stroke-width="1.2"><path d="M1 4V1h3M8 1h3v3M11 8v3H8M4 11H1V8M1 6h10"/></svg>${S.chipC}` : "";
+    if ("marker" in next) placeMarker();
+    if ("gaps" in next) drawGaps();
+    if ("gapsOn" in next || "view" in next) $("gaps").classList.toggle("on", !!S.gapsOn && S.view === "done");
+  },
+  sweep() { if (S.view === "done") { S.split = 1; sweepSplit(1, 0, 700, () => sweepSplit(0, 0.5, 480, () => post({ split: 0.5 }))); } },
+  async renderPNG(scale, transparent) {
+    const c = await rasterize(scale, transparent); return c ? c.toDataURL("image/png").split(",")[1] : null;
+  },
+};
+new ResizeObserver(() => { drawGL(); placePen(); placeMarker(); }).observe(plate);
+post({ ready: true });
+</script>
+</body>
+</html>

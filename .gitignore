@@ -1,0 +1,20 @@
+# Python environments and caches
+.venv-mlx/
+.venv-image/
+__pycache__/
+*.pyc
+
+# Model weights (downloaded, several GB)
+models/
+
+# Generated results
+outputs/
+
+# Swift build products
+app/.build/
+app/dist/
+*.dmg
+
+# Local tool settings and macOS clutter
+.claude/settings.local.json
+.DS_Store
